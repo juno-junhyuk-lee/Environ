@@ -11,16 +11,14 @@ quota. A paid chat subscription is not required.
 1. Sign into [Google AI Studio](https://aistudio.google.com/apikey) and create a
    development API key for a free-tier project. Check the project's rate limits
    and choose a model with free-tier quota. Keep billing disabled for this test.
-2. From `backend/`, install dependencies and create your local configuration:
+2. From `backend/`, install dependencies:
 
    ```bash
    uv sync
-   cp -n .env.example .env
    ```
 
-3. Edit `.env`: set `GEMINI_API_KEY` to your key and `GEMINI_MODEL` to your
-   selected model's exact API ID from AI Studio. The template uses
-   `gemini-3.1-flash-lite`. Keep the key in the backend only.
+3. Create `.env` and set `GEMINI_API_KEY` to your key and `GEMINI_MODEL` to your
+   selected model's exact API ID from AI Studio. Keep the key in the backend only.
    `.env` is ignored by Git; never put the key in frontend variables or logs.
 4. Run:
 
@@ -83,5 +81,17 @@ It is important to note that these systems are not separate. They are linked by 
 
 **Summary:** Pollution turns both forests and water bodies from life-sustaining systems into hostile environments. By disrupting the chemical foundation of the soil and the oxygen levels in the water, pollution effectively "breaks" the natural machinery that these ecosystems use to regenerate themselves.
 
-This response is due to the input given in the first_call.py file which is `Explain how pollution affects bodies of water and forests` 
+This response is due to the input given in the first_call.py file which is `Explain how pollution affects bodies of water and forests`
 
+## Generate a sample world event
+
+Use **Save world** in the game to download a JSON snapshot. From `backend/`, run
+this command with the path to that export and the `.env` from the smoke test:
+
+```bash
+uv run --env-file .env python prompt.py ~/Downloads/environ-world.json
+```
+
+Gemini chooses an event kind and up to three eligible tile IDs. The script
+validates the selection and outputs a name, message, and condition deltas as JSON.
+The command leaves the saved world file untouched.
