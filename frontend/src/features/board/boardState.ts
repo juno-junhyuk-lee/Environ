@@ -9,9 +9,18 @@ import {
   getTile,
   replaceTile,
   sanitizeWorldly,
+  setConditionValue,
   setNewElement,
   stepWorld,
 } from "../../world/index.ts";
+import type {
+  ScheduledWorldEvent,
+  WorldEventMessage,
+} from "../events/worldEvents.ts";
+
+export interface BoardWorld extends World {
+  lastEvent?: WorldEventMessage;
+}
 
 export interface BoardAction {
   type: "placeElement";
@@ -32,6 +41,7 @@ export type WorldAction =
       roll: number;
       /** Debugging only: speeds up tile changes (see `applyToBoard`). */
       deltaScale?: number;
+      event?: ScheduledWorldEvent;
     }
   | {
       type: "setWorldly";
@@ -42,7 +52,10 @@ export type WorldAction =
       };
     };
 
-export function worldReducer(world: World, action: WorldAction): World {
+export function worldReducer(
+  world: BoardWorld,
+  action: WorldAction,
+): BoardWorld {
   if (action.type === "resetWorld") {
     return createDefaultWorld();
   }
@@ -59,20 +72,42 @@ export function worldReducer(world: World, action: WorldAction): World {
     return { ...world, worldly: sanitizeWorldly(action.worldly) };
   }
   if (action.type === "advanceYear") {
-    const { roll, deltaScale = 1 } = action;
-    const next = stepWorld(world, world.worldly, () => roll, deltaScale);
+    const { roll, deltaScale = 1, event } = action;
+    const year = world.year + 1;
+    const appliedEvent =
+      event?.year === year &&
+      event.effects.every(
+        ({ tileId, element }) => getTile(world, tileId)?.element === element,
+      )
+        ? event
+        : undefined;
+    const board = appliedEvent
+      ? {
+          ...world,
+          tiles: world.tiles.map((tile) => {
+            const effect = appliedEvent.effects.find(
+              ({ tileId }) => tileId === tile.id,
+            );
+            return effect
+              ? setConditionValue(tile, tile.conditionValue + effect.delta)
+              : tile;
+          }),
+        }
+      : world;
+    const next = stepWorld(board, world.worldly, () => roll, deltaScale);
     return {
       tiles: next.board.tiles,
       maxTiles: world.maxTiles,
-      year: world.year + 1,
+      year,
       worldly: next.worldly,
+      ...(appliedEvent && {
+        lastEvent: { name: appliedEvent.name, message: appliedEvent.message },
+      }),
     };
   }
 
   const board = boardReducer(world, action);
-  return board === world
-    ? world
-    : { ...board, year: world.year, worldly: world.worldly };
+  return board === world ? world : { ...world, ...board };
 }
 
 /** Returns the same board when nothing changes, so React can skip re-rendering. */
