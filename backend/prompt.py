@@ -1,118 +1,168 @@
-import copy 
-import json 
+"""Generate one Gemini event for an Environ world snapshot."""
+
+import argparse
 import os
-from typing import Literal 
-from google import genai 
-from google.genai import types 
-from pydantic import BaseModel, Field 
+import sys
+from pathlib import Path
+from typing import Literal, NamedTuple
+
+import httpx2
+from google import genai
+from google.genai import errors, types
+from pydantic import BaseModel, Field
+
+Element = Literal["human_settlement", "forest", "fresh_water_body"]
+EventKind = Literal["dry_spell", "forest_recovery", "community_growth"]
 
 
-client = genai.Client()
-model_name = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+class TileSnapshot(BaseModel):
+    """Tile fields needed for event selection."""
 
-class TileState(BaseModel):
-    id: str = Field(description="Tile identifier, e.g., hex_0_1")
-    type: Literal["settlement", "forest", "water"]
-    condition: float = Field(ge=0.0, le=100.0, description="Tile condition between 0.0 and 100.0 rounded to 1 decimal place")
-    aqi: float = Field(description="Per-tile AQI for this year (unsvaed)")
-
-class HazardEvent(BaseModel):
-    event: str = Field(description="Name of the generated event")
-    description: str = Field(description="3-5 short sentences explaining effects on the tile and adjacent neighbors under two-phase yearly rules")
-    new_board: list[TileState] = Field(description="Updated board JSON after applying the yearly rules and event")
+    id: str
+    element: Element
+    condition: float = Field(alias="conditionValue", ge=0, le=100)
 
 
+class ClimateSnapshot(BaseModel):
+    """Climate fields from a world save."""
+
+    temperature_c: float = Field(default=15, alias="temperatureC")
+    carbon: float = 50
+    weather: Literal["sunny", "rainy", "cloudy", "drought", "storm"] = "sunny"
 
 
-world_rules = """
-    You explain the yearly island simulation steps using Worldly metrics and returned structured results. 
-    Rules:
-    1. Each step is 1 year (default time step interval is 10000 milliseconds; 10000 ms = 10s;  pacing never changes simulation of the math). 
-    2. Updates are two-phase and order independent: all tiles read from the start of the year board (6 axial neighbors, radius 1 only), producing a new board without mutating the input board.
-    3. Tile conditions stay in 0-100 with 1 decimal place so small changes (ex., +0.9) accumulate across years. 
-    4. Yearly order: draw weather from temperature -> update carbon from settlement vs forest totals -> ease temperature toward carbon-driven target ->  update tiles using temperature, weather, and per-tile AQI. 
-    5. Climate factors scale growth (forest/settlement) or recharge (water) only. Pressure, use, Allee effects, yearly delta caps, and conversions are never used.
-    6. Water never converts; forest at 0 converts to settlement at condition 30.0; settlement at 0 converts to a forest at condition 30.0. 
-    7. AQI is per-tile and unsaved; saved worldly state contains only temperatureC, carbon, weather (defaults: 15, 50, sunny). 
-    8. Starter board has 19 tiles (5 settlements, 6 forests, 8 water, all starting at 50.0) where every settlement touches >= 1 forest and >= 1 water tile. Left alone, settlements can grow for decades with carbon being a value of 50 and temperature being 15 degrees celisus, while removing adjacent forests makes towns shrink and potentially flip to forest. 
-    9. Stay strictly grounded in the provided numbers and state. 
-"""
-def normalize_board(previous_board: list[dict], candidate_tiles: list[TileState]) -> list[dict]:
-    prev_map = {t["id"]: t for t in previous_board}
-    next_map = {t.id: t for t in candidate_tiles}
+class WorldSnapshot(BaseModel):
+    """Current simulation context sent to Gemini."""
 
-    result = []
-    for tile_id, prev_tile in prev_map.items():
-        updated = next_map.get(tile_id)
-        if updated is None:
-            result.append(copy.deepcopy(prev_tile))
-            continue 
+    year: int = Field(ge=0)
+    worldly: ClimateSnapshot = Field(default_factory=ClimateSnapshot)
+    tiles: list[TileSnapshot] = Field(min_length=1, max_length=19)
 
-        clamped_condition = round(max(0.0, min(100.0, updated.condition)), 1)
-        tile_type = prev_tile["type"] if prev_tile["type"] == "water" else updated.type 
 
-        result.append({
-            "id": tile_id, 
-            "type": tile_type,
-            "condition": clamped_condition, 
-            "aqi": round(max(0.0, updated.aqi), 1)
-        })
+class EventSelection(BaseModel):
+    """Gemini's choice of event and target tiles."""
 
-    return result 
+    kind: EventKind
+    tile_ids: list[str] = Field(min_length=1, max_length=3)
 
-def run_year_step(year: int, current_board: list[dict]) -> dict:
-    user_prompt = """
-    Year transition: year {year} -> year {year + 1} (step interval = 10000 ms)
-    Worldy state: temperatureC = 15.0, carbon= 50.0, weather=sunny 
-    Board summary: 19 tiles (5 settlements, 6 forests, 8 water), starting from balanced starter layout 
-    Sample Tile: id=hex_0_1, type=settlement, C=50.0 -> next_C=50.9, F=50.0, W=50.0, S=0.5, K=55.0, AQI=75.0
-    Current board:
-    {json.dumps(current_board, indent=2)}
 
-    Generate an event that could take place in the worldly state and explain in 3-5 short sentences how it could affect this tile and its adjacent neighbors in one year under the two-phase and yearly rules. Return JSON with event, description, and new_board.
-    """
+class EventTemplate(NamedTuple):
+    """Approved text and condition change for one event kind."""
 
-    response = client.models.generate_content(
-        model=model_name,
-        contents= user_prompt, 
-        config=types.GenerateContentConfig(
-            system_instruction=world_rules.strip(), 
-            temperature=0.2, 
-            response_mime_type="application/json", 
-            response_schema=HazardEvent,
-        ), 
+    element: Element
+    name: str
+    message: str
+    delta: int
+
+
+EVENTS: dict[EventKind, EventTemplate] = {
+    "dry_spell": EventTemplate(
+        "fresh_water_body", "Dry spell", "A dry spell lowered water quality.", -8
+    ),
+    "forest_recovery": EventTemplate(
+        "forest", "Forest recovery", "New growth made some forests healthier.", 6
+    ),
+    "community_growth": EventTemplate(
+        "human_settlement", "Community growth", "More people moved into town.", 5
+    ),
+}
+
+
+class TileEffect(BaseModel):
+    """A single condition change for the simulation to apply."""
+
+    tile_id: str
+    delta: int
+
+
+class WorldEvent(BaseModel):
+    """An event ready for the simulation."""
+
+    name: str
+    message: str
+    effects: list[TileEffect]
+
+
+def build_event(world: WorldSnapshot, selection: EventSelection) -> WorldEvent:
+    """Check targets against the snapshot and attach the approved effect."""
+    template = EVENTS[selection.kind]
+    elements_by_id = {tile.id: tile.element for tile in world.tiles}
+    tile_ids = selection.tile_ids
+    if len(set(tile_ids)) != len(tile_ids):
+        msg = "Event target IDs must be unique."
+        raise ValueError(msg)
+    if any(elements_by_id.get(tile_id) != template.element for tile_id in tile_ids):
+        msg = "An event target is missing or has the wrong element."
+        raise ValueError(msg)
+    return WorldEvent(
+        name=template.name,
+        message=template.message,
+        effects=[
+            TileEffect(tile_id=tile_id, delta=template.delta) for tile_id in tile_ids
+        ],
     )
 
-    if not response.parsed:
-        raise RuntimeError(f"Expected structured JSON response, got: {response.text}")
-    
-    cleaned_board = normalize_board(current_board, response.parsed.new_board)
-    return {
-        "event": response.parsed.event, 
-        "description": response.parsed.description, 
-        "new_board": cleaned_board 
-    }
 
-def run_pipeline(years: int = 3) -> list[dict]:
-    board = [
-        {"id": "hex_0_0", "type": "water", "condition": 50.0, "aqi": 20.0},
-        {"id": "hex_0_1", "type": "settlement", "condition": 50.0, "aqi": 75.0},
-        {"id": "hex_0_2", "type": "forest", "condition": 50.0, "aqi": 15.0},
-        {"id": "hex_1_0", "type": "forest", "condition": 50.0, "aqi": 15.0},
-        {"id": "hex_1_1", "type": "settlement", "condition": 50.0, "aqi": 75.0},
-        {"id": "hex_1_2", "type": "water", "condition": 50.0, "aqi": 20.0},
-    ]
+def generate_event(
+    client: genai.Client, model: str, world: WorldSnapshot
+) -> WorldEvent:
+    """Request one contextual event from Gemini."""
+    choices = ", ".join(f"{kind}: {event.element}" for kind, event in EVENTS.items())
+    response = client.models.generate_content(
+        model=model,
+        contents=world.model_dump_json(by_alias=True),
+        config=types.GenerateContentConfig(
+            system_instruction=(
+                "Choose a surprise event that fits this Environ world snapshot. "
+                f"Event kinds and their eligible tile elements: {choices}. "
+                "Return one kind and one to three distinct tile IDs from the snapshot."
+            ),
+            response_mime_type="application/json",
+            response_schema=EventSelection,
+        ),
+    )
+    selection = response.parsed
+    if not isinstance(selection, EventSelection):
+        msg = "Gemini did not return a valid event selection."
+        raise TypeError(msg)
+    return build_event(world, selection)
 
-    pipeline_outputs = []
-    for year in range(1, years + 1):
-        step_output = run_year_step(year=year, current_board=board)
-        pipeline_outputs.append(step_output)
-        board = step_output["new_board"]
 
-    return pipeline_outputs 
+def main() -> int:
+    """Read an exported world and write one event as JSON."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("world", type=Path, help="JSON world exported from Environ")
+    args = parser.parse_args()
+    path: Path = args.world
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    model = os.environ.get("GEMINI_MODEL", "").strip()
+    if not api_key or not model:
+        sys.stderr.write("Set GEMINI_API_KEY and GEMINI_MODEL before running.\n")
+        return 1
+
+    try:
+        world = WorldSnapshot.model_validate_json(path.read_bytes())
+        with genai.Client(
+            api_key=api_key,
+            vertexai=False,
+            http_options=types.HttpOptions(
+                timeout=8_000, retry_options=types.HttpRetryOptions(attempts=1)
+            ),
+        ) as client:
+            event = generate_event(client, model, world)
+    except (OSError, TypeError, ValueError) as error:
+        sys.stderr.write(f"Could not generate an event: {error}\n")
+        return 1
+    except httpx2.TransportError:
+        sys.stderr.write("Could not reach Gemini in time.\n")
+        return 1
+    except errors.APIError as error:
+        sys.stderr.write(f"Gemini returned HTTP {error.code}.\n")
+        return 1
+
+    sys.stdout.write(event.model_dump_json(indent=2) + "\n")
+    return 0
+
 
 if __name__ == "__main__":
-    results = run_pipeline(years=2)
-    print(json.dumps(results[-1], indent=2))
-
-
+    sys.exit(main())
