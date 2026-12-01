@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
 import type {
-  World,
   ElementName,
   WorldSave,
   WorldlyState,
 } from "../../world/index.ts";
+import type { BoardWorld } from "./boardState.ts";
 
 export interface BoardActions {
   /** Refused (returns false) while the simulation runs: pause first. */
@@ -32,7 +32,7 @@ export interface SimulationState {
 }
 
 // Split so components that only change the board don't re-render when it changes.
-export const BoardStateContext = createContext<World | null>(null);
+export const BoardStateContext = createContext<BoardWorld | null>(null);
 export const BoardActionsContext = createContext<BoardActions | null>(null);
 export const SimulationStateContext = createContext<SimulationState | null>(
   null,
@@ -45,7 +45,7 @@ function required<T>(value: T | null, hook: string): T {
   return value;
 }
 
-export function useBoard(): World {
+export function useBoard(): BoardWorld {
   return required(useContext(BoardStateContext), "useBoard");
 }
 

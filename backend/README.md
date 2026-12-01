@@ -92,6 +92,20 @@ this command with the path to that export and the `.env` from the smoke test:
 uv run --env-file .env python prompt.py ~/Downloads/environ-world.json
 ```
 
-Gemini chooses an event kind and up to three eligible tile IDs. The script
+Gemini chooses an event kind and up to two eligible tile IDs. The script
 validates the selection and outputs a name, message, and condition deltas as JSON.
 The command leaves the saved world file untouched.
+
+## Run events in the local game
+
+Start the event server from `backend/` with the `.env` from the smoke test:
+
+```bash
+uv sync
+uv run --env-file .env python -m app.event_server
+```
+
+Start Vite separately from `frontend/` with `npm run dev`. Vite proxies event
+requests to `127.0.0.1:8000`. The game requests an event one year ahead of each
+10-year milestone and applies it at the milestone if Gemini responds in time.
+The game also runs with the event server offline.

@@ -1,6 +1,7 @@
 import {
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useMemo,
   useReducer,
   useRef,
@@ -12,6 +13,11 @@ import {
   DEFAULT_TIME_STEP_INTERVAL_MS,
   DEFAULT_WORLDLY_STATE,
 } from "../../world/index.ts";
+import {
+  EVENT_INTERVAL_YEARS,
+  requestWorldEvent,
+  type ScheduledWorldEvent,
+} from "../events/worldEvents.ts";
 import {
   type BoardActions,
   BoardActionsContext,
@@ -51,6 +57,30 @@ export function BoardProvider({
   // When the current year started, so animations can follow the clock
   // exactly instead of keeping their own time.
   const yearStartedAt = useRef(0);
+  const eventRequest = useRef<{
+    controller: AbortController;
+    event?: ScheduledWorldEvent;
+  } | null>(null);
+
+  const prefetchEvent = useEffectEvent((signal: AbortSignal) =>
+    requestWorldEvent(board, signal),
+  );
+
+  useEffect(() => {
+    if (!isRunning || (board.year + 1) % EVENT_INTERVAL_YEARS !== 0) return;
+
+    const controller = new AbortController();
+    const request: NonNullable<typeof eventRequest.current> = { controller };
+    eventRequest.current = request;
+    void prefetchEvent(controller.signal).then((event) => {
+      if (event && !controller.signal.aborted) request.event = event;
+    });
+
+    return () => {
+      controller.abort();
+      if (eventRequest.current === request) eventRequest.current = null;
+    };
+  }, [isRunning, board.year]);
 
   // The clock: one year per interval while running. Pausing clears it, so
   // the year in progress restarts from zero on resume.
@@ -59,10 +89,12 @@ export function BoardProvider({
     yearStartedAt.current = performance.now();
     const timer = window.setInterval(() => {
       yearStartedAt.current = performance.now();
+      const event = eventRequest.current?.event;
       dispatch({
         type: "advanceYear",
         roll: Math.random(),
         deltaScale: debugSpeed,
+        ...(event && { event }),
       });
     }, timeStepInterval);
     return () => {
@@ -94,6 +126,8 @@ export function BoardProvider({
         setIsRunning(true);
       },
       pause: () => {
+        eventRequest.current?.controller.abort();
+        eventRequest.current = null;
         isRunningRef.current = false;
         setIsRunning(false);
       },
