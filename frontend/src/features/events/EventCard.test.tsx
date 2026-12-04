@@ -88,7 +88,7 @@ it("deals a face-down card at year ten and stops the clock", async () => {
   expect(screen.getByLabelText("Year")).toHaveTextContent("10");
   expect(fetchEvent).toHaveBeenCalledOnce();
   expect(screen.getByRole("dialog")).toHaveAccessibleName(
-    "Year 10: an event is on its way",
+    "Year 10: the island has news",
   );
   expect(
     screen.getByRole("button", { name: /Year 10 event card, face down/ }),
@@ -98,7 +98,7 @@ it("deals a face-down card at year ten and stops the clock", async () => {
   await pass(3000);
   expect(screen.getByLabelText("Year")).toHaveTextContent("10");
   expect(screen.getByRole("status")).toHaveTextContent(
-    "A new event is being drawn.",
+    "The island is gathering its news.",
   );
 });
 
@@ -159,9 +159,9 @@ it("pokes back with a speech bubble while it waits", async () => {
   await reachTheMilestone();
 
   fireEvent.click(screen.getByRole("button", { name: /face down/ }));
-  expect(screen.getByText("Not yet!")).toBeInTheDocument();
+  expect(screen.getByText("Hey, hands off!")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /face down/ }));
-  expect(screen.getByText("Hold on…")).toBeInTheDocument();
+  expect(screen.getByText("Ooh, ticklish!")).toBeInTheDocument();
 });
 
 it("gives up on a slow Gemini after nine seconds and shows a quiet decade", async () => {
@@ -171,10 +171,10 @@ it("gives up on a slow Gemini after nine seconds and shows a quiet decade", asyn
 
   await pass(8000);
   expect(screen.getByRole("dialog")).toHaveAccessibleName(
-    "Year 10: an event is on its way",
+    "Year 10: the island has news",
   );
   await pass(1000);
-  expect(screen.getByRole("dialog")).toHaveAccessibleName("A quiet decade");
+  expect(screen.getByRole("dialog")).toHaveAccessibleName("Not a leaf stirred");
   expect(screen.queryAllByRole("listitem")).toHaveLength(0);
 
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -188,7 +188,7 @@ it("shows a quiet decade when Gemini failed", async () => {
   startPlaying();
   await reachTheMilestone();
   await pass(5000);
-  expect(screen.getByRole("dialog")).toHaveAccessibleName("A quiet decade");
+  expect(screen.getByRole("dialog")).toHaveAccessibleName("Not a leaf stirred");
 });
 
 it("shows no card at all when the event server is not running", async () => {

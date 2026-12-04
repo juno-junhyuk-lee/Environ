@@ -34,16 +34,28 @@ const EXIT_MS = 260;
 const STIR_MS = 1500;
 
 const STIRRING = [
-  "Listening to the forests…",
-  "Checking on the lakes…",
-  "Visiting the towns…",
-  "Reading the sky…",
+  "Eavesdropping on the forests…",
+  "Asking the lakes how they're holding up…",
+  "Peeking into the town hall…",
+  "Bribing the clouds for gossip…",
+  "Counting rings on the oldest tree…",
+  "Shaking out the weather report…",
 ] as const;
-const TEASES = ["Not yet!", "Hold on…", "Almost there…", "Patience!"] as const;
+const TEASES = [
+  "Hey, hands off!",
+  "Ooh, ticklish!",
+  "No peeking!",
+  "Almost, almost…",
+  "Patience, explorer!",
+  "Easy, you'll make me dizzy!",
+] as const;
+const WAITING_HINT = "Psst… tap the card. It's ticklish.";
+const OVERTIME_HINT = "Still brewing. Good news takes a moment…";
+const QUIET_TITLE = "Not a leaf stirred";
 const QUIET_MESSAGE =
-  "Nothing unusual stirred on the island. It carried on just as it was.";
+  "Ten calm years. The forests hummed, the lakes glittered, and the island had no news for you.";
 const NOTHING_CHANGED =
-  "Every tile it touched was already at its limit, so nothing changed.";
+  "The island shrugged it off: every tile it touched was already at its limit.";
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
@@ -139,9 +151,7 @@ function EventFront({ moment }: FrontProps) {
         <EventIcon element={accent} />
         <div className="event-head-text">
           <span className="event-eyebrow">Year {moment.year}</span>
-          <h3 className="event-title">
-            {event ? event.name : "A quiet decade"}
-          </h3>
+          <h3 className="event-title">{event ? event.name : QUIET_TITLE}</h3>
         </div>
       </header>
       <div className="event-body">
@@ -201,7 +211,7 @@ function EventFront({ moment }: FrontProps) {
           </ul>
         ) : (
           <p className="event-nochange">
-            {event ? NOTHING_CHANGED : "No tiles changed."}
+            {event ? NOTHING_CHANGED : "Every tile stayed just as it was."}
           </p>
         )}
       </div>
@@ -277,6 +287,14 @@ function EventCardView({ moment }: { moment: EventMoment }) {
     };
   }, [leaving, reduced, continueEvent]);
 
+  // Once turned over the card holds still to be read (and its button stays
+  // put under the pointer).
+  useEffect(() => {
+    if (!revealed) return;
+    tilt.current?.style.removeProperty("--tilt-x");
+    tilt.current?.style.removeProperty("--tilt-y");
+  }, [revealed]);
+
   // Keyboard focus lives on the card while it's up, and goes back to where it
   // was (the pause button, usually) after.
   useEffect(() => {
@@ -320,7 +338,7 @@ function EventCardView({ moment }: { moment: EventMoment }) {
   function aim(event: PointerEvent<HTMLDivElement>) {
     const card = stage.current;
     const layer = tilt.current;
-    if (!card || !layer || reduced || leaving) return;
+    if (!card || !layer || reduced || leaving || revealed) return;
     const box = card.getBoundingClientRect();
     const dx = clamp(
       (event.clientX - (box.left + box.width / 2)) / (box.width * 1.2),
@@ -348,11 +366,11 @@ function EventCardView({ moment }: { moment: EventMoment }) {
   if (!visible) return null;
 
   const heading = revealed
-    ? (event?.name ?? "A quiet decade")
-    : `Year ${String(moment.year)}: an event is on its way`;
+    ? (event?.name ?? QUIET_TITLE)
+    : `Year ${String(moment.year)}: the island has news`;
   const announcement = revealed
     ? `${event ? `${event.name}. ${event.message}` : QUIET_MESSAGE} ${describeChanges(changes)}`
-    : "A new event is being drawn.";
+    : "The island is gathering its news.";
 
   // Alternating names restart the wobble on every poke.
   const wobble = teases === 0 ? undefined : teases % 2 === 0 ? "b" : "a";
@@ -405,7 +423,7 @@ function EventCardView({ moment }: { moment: EventMoment }) {
                     <span className="event-year-number">{moment.year}</span>
                   </span>
                   <span className="event-back-title" aria-hidden="true">
-                    A decade has passed
+                    The island has news
                   </span>
                   <span className="event-back-line" aria-hidden="true">
                     {STIRRING[stirring]}
@@ -422,7 +440,7 @@ function EventCardView({ moment }: { moment: EventMoment }) {
                     />
                   </span>
                   <span className="event-back-hint" aria-hidden="true">
-                    Give the card a tap while you wait
+                    {overtime ? OVERTIME_HINT : WAITING_HINT}
                   </span>
                   <span className="event-glare" aria-hidden="true" />
                 </button>
@@ -435,18 +453,7 @@ function EventCardView({ moment }: { moment: EventMoment }) {
                   {moment.phase === "revealed" && (
                     <>
                       <EventFront moment={moment} />
-                      <div className="event-foot">
-                        <button
-                          ref={continueButton}
-                          type="button"
-                          className="modal-button"
-                          onClick={() => {
-                            setLeaving(true);
-                          }}
-                        >
-                          Continue
-                        </button>
-                      </div>
+                      <div className="event-foot" aria-hidden="true" />
                     </>
                   )}
                   <span className="event-glare" aria-hidden="true" />
@@ -455,6 +462,20 @@ function EventCardView({ moment }: { moment: EventMoment }) {
             </div>
           </div>
         </div>
+        {revealed && (
+          <div className="event-continue">
+            <button
+              ref={continueButton}
+              type="button"
+              className="modal-button"
+              onClick={() => {
+                setLeaving(true);
+              }}
+            >
+              Continue
+            </button>
+          </div>
+        )}
         {teases > 0 && !revealed && (
           <span key={teases} className="event-tease" aria-hidden="true">
             {TEASES[(teases - 1) % TEASES.length]}
