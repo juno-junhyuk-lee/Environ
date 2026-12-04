@@ -10,8 +10,8 @@ import {
   type WorldlyState,
 } from "./worldly.ts";
 
-/** 1 simulation step = 1 year, every 4 seconds. */
-export const DEFAULT_TIME_STEP_INTERVAL_MS = 4000;
+/** 1 simulation step = 1 year, every 2.5 seconds. */
+export const DEFAULT_TIME_STEP_INTERVAL_MS = 2500;
 
 /**
  * One year, pure: draw weather → update carbon → update temperature →

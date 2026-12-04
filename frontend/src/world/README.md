@@ -9,8 +9,8 @@ input board is never mutated.
 Condition values stay in **0–100** with **one decimal place**, so small yearly
 changes (for example +0.9) accumulate instead of rounding away to zero.
 
-Wall-clock pacing is **1 year = 4 seconds** (`DEFAULT_TIME_STEP_INTERVAL_MS =
-4000`). Changing that interval only changes how often a step runs; it does not
+Wall-clock pacing is **1 year = 2.5 seconds** (`DEFAULT_TIME_STEP_INTERVAL_MS =
+2500`). Changing that interval only changes how often a step runs; it does not
 change any simulation math.
 
 ## Why v1 was replaced
