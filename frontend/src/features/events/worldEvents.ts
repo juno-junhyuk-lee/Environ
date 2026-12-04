@@ -33,6 +33,9 @@ export const TITLE_MAX = 60;
 export const GAME_EFFECT_MAX = 200;
 export const REAL_WORLD_MAX = 300;
 
+/** How many recently changed tiles the server is asked to avoid. */
+export const RECENT_TARGET_LIMIT = 6;
+
 export interface ScheduledWorldEvent {
   /** Null if the server named a kind this version doesn't know. */
   kind: EventKind | null;
@@ -135,6 +138,7 @@ function parseEvent(data: unknown, world: World): ScheduledWorldEvent | null {
 
 export async function requestWorldEvent(
   world: World,
+  recentTargets: readonly string[],
   signal: AbortSignal,
 ): Promise<WorldEventResult> {
   let response: Response;
@@ -145,6 +149,7 @@ export async function requestWorldEvent(
       body: JSON.stringify({
         year: world.year,
         worldly: world.worldly,
+        recentTargets: recentTargets.slice(0, RECENT_TARGET_LIMIT),
         tiles: world.tiles.map(({ id, element, conditionValue }) => ({
           id,
           element,

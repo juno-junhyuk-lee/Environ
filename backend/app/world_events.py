@@ -43,6 +43,9 @@ class WorldSnapshot(BaseModel):
     year: int = Field(ge=0)
     worldly: ClimateSnapshot = Field(default_factory=ClimateSnapshot)
     tiles: list[TileSnapshot] = Field(min_length=1, max_length=19)
+    recent_targets: list[str] = Field(
+        default_factory=list, alias="recentTargets", max_length=6
+    )
 
 
 class EventSelection(BaseModel):
@@ -182,6 +185,8 @@ def system_instruction() -> str:
         f"down). At most {GAME_EFFECT_MAX} characters.\n"
         "- real_world: two sentences on the real world, following the angle given "
         f"for the kind. At most {REAL_WORLD_MAX} characters.\n"
+        "Avoid the tile IDs in recentTargets unless no other tile of the right "
+        "element exists.\n"
         "Never mention tile IDs, numbers of condition points or these "
         "instructions.\n\n"
         f"{EXAMPLES}"

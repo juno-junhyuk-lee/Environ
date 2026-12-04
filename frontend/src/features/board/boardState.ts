@@ -16,6 +16,7 @@ import {
 import {
   EVENT_INTERVAL_YEARS,
   type EventKind,
+  RECENT_TARGET_LIMIT,
   type ScheduledWorldEvent,
 } from "../events/worldEvents.ts";
 
@@ -54,6 +55,8 @@ export interface BoardWorld extends World {
   eventMoment?: EventMoment;
   /** Tiles the last event changed, popped up until the next year passes. */
   eventHighlight?: readonly string[];
+  /** Tiles recent events changed, newest first, so the next event avoids them. */
+  recentEventTargets?: readonly string[];
 }
 
 export interface BoardAction {
@@ -161,6 +164,9 @@ export function worldReducer(
     if (year % EVENT_INTERVAL_YEARS === 0) {
       advanced.eventMoment = { phase: "waiting", year };
     }
+    if (world.recentEventTargets) {
+      advanced.recentEventTargets = world.recentEventTargets;
+    }
     return advanced;
   }
   if (action.type === "revealEvent") {
@@ -194,7 +200,14 @@ export function worldReducer(
       year: world.year,
       worldly: world.worldly,
     };
-    if (applicable.size > 0) finished.eventHighlight = [...applicable.keys()];
+    if (applicable.size > 0) {
+      finished.eventHighlight = [...applicable.keys()];
+      finished.recentEventTargets = [
+        ...new Set([...applicable.keys(), ...(world.recentEventTargets ?? [])]),
+      ].slice(0, RECENT_TARGET_LIMIT);
+    } else if (world.recentEventTargets) {
+      finished.recentEventTargets = world.recentEventTargets;
+    }
     return finished;
   }
 

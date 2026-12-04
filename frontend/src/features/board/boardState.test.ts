@@ -335,6 +335,39 @@ describe("event moments", () => {
     expect(finished.eventHighlight).toBeUndefined();
   });
 
+  it("remembers the tiles an event changed, newest first, through the next year", () => {
+    const waiting = waitingAtTen();
+    const tile = tileOf(waiting, "forest");
+    const revealed = worldReducer(waiting, {
+      type: "revealEvent",
+      event: eventFor(waiting, 3),
+    });
+    const finished = worldReducer(revealed, { type: "finishEvent" });
+    expect(finished.recentEventTargets).toEqual([tile.id]);
+
+    const nextYear = worldReducer(finished, { type: "advanceYear", roll: 0.5 });
+    expect(nextYear.recentEventTargets).toEqual([tile.id]);
+  });
+
+  it("does not remember a quiet decade's tiles, and starts fresh on reset", () => {
+    const quiet = worldReducer(
+      worldReducer(waitingAtTen(), { type: "revealEvent" }),
+      { type: "finishEvent" },
+    );
+    expect(quiet.recentEventTargets).toBeUndefined();
+    const waiting = waitingAtTen();
+    const finished = worldReducer(
+      worldReducer(waiting, {
+        type: "revealEvent",
+        event: eventFor(waiting, 3),
+      }),
+      { type: "finishEvent" },
+    );
+    expect(
+      worldReducer(finished, { type: "resetWorld" }).recentEventTargets,
+    ).toBeUndefined();
+  });
+
   it("clears the moment on reset and on load", () => {
     const waiting = waitingAtTen();
     expect(

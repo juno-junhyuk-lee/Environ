@@ -64,7 +64,7 @@ export function BoardProvider({
     board.eventMoment?.phase === "waiting" ? board.eventMoment.year : null;
 
   const drawEvent = useEffectEvent((signal: AbortSignal) =>
-    settleWorldEvent(board, signal),
+    settleWorldEvent(board, board.recentEventTargets ?? [], signal),
   );
 
   // Ask for the event as the card goes down, and turn it over when the

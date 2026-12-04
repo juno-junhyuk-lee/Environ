@@ -58,7 +58,8 @@ export async function awaitReveal(
 /** Asks for an event for `world` and settles it on the card's schedule. */
 export function settleWorldEvent(
   world: World,
+  recentTargets: readonly string[],
   signal: AbortSignal,
 ): Promise<WorldEventResult> {
-  return awaitReveal(requestWorldEvent(world, signal), signal);
+  return awaitReveal(requestWorldEvent(world, recentTargets, signal), signal);
 }

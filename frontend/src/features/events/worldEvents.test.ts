@@ -26,8 +26,10 @@ afterEach(() => {
   fetchEvent.mockReset();
 });
 
+let recent: string[] = [];
+
 function ask() {
-  return requestWorldEvent(world, new AbortController().signal);
+  return requestWorldEvent(world, recent, new AbortController().signal);
 }
 
 describe("requestWorldEvent", () => {
@@ -80,6 +82,18 @@ describe("requestWorldEvent", () => {
       }),
     );
     expect((await ask()).status).toBe("event");
+  });
+
+  it("sends the recently changed tiles, newest first, capped at six", async () => {
+    fetchEvent.mockResolvedValue(Response.json(good));
+    recent = ["1,-1", "-1,0", "0,1", "1,0", "-1,2", "0,2", "2,0"];
+    await ask();
+    const sent = fetchEvent.mock.calls[0]?.[1]?.body;
+    const body: unknown = JSON.parse(typeof sent === "string" ? sent : "{}");
+    expect(body).toMatchObject({
+      recentTargets: ["1,-1", "-1,0", "0,1", "1,0", "-1,2", "0,2"],
+    });
+    recent = [];
   });
 
   it("is a quiet decade when Gemini failed or timed out", async () => {
