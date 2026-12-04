@@ -15,7 +15,7 @@ const INTRO_RULES: readonly Rule[] = [
   },
   {
     title: "Press play",
-    text: "Each year takes ten seconds. You can keep building while time passes. Pause to reset or load a world.",
+    text: "Each year takes four seconds. You can keep building while time passes. Pause to reset or load a world.",
   },
   {
     title: "Forests",

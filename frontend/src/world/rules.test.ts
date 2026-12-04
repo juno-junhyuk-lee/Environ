@@ -275,8 +275,8 @@ describe("applyToBoard and time", () => {
     ).toHaveLength(5);
   });
 
-  it("uses a 10000 ms step and advances exactly one year per advanceStep", () => {
-    expect(DEFAULT_TIME_STEP_INTERVAL_MS).toBe(10000);
+  it("uses a 4000 ms step and advances exactly one year per advanceStep", () => {
+    expect(DEFAULT_TIME_STEP_INTERVAL_MS).toBe(4000);
 
     const simulation = createTimeSimulation({
       board: createDefaultWorld(),
