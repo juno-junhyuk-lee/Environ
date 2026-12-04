@@ -9,8 +9,8 @@ input board is never mutated.
 Condition values stay in **0–100** with **one decimal place**, so small yearly
 changes (for example +0.9) accumulate instead of rounding away to zero.
 
-Wall-clock pacing is **1 year = 10 seconds** (`DEFAULT_TIME_STEP_INTERVAL_MS =
-10000`). Changing that interval only changes how often a step runs; it does not
+Wall-clock pacing is **1 year = 2.5 seconds** (`DEFAULT_TIME_STEP_INTERVAL_MS =
+2500`). Changing that interval only changes how often a step runs; it does not
 change any simulation math.
 
 ## Why v1 was replaced
@@ -36,12 +36,12 @@ flip to forest.
 
 ## SSDS mapping
 
-| Requirement   | How this module meets it                                                            |
-| ------------- | ----------------------------------------------------------------------------------- |
-| **2.5–2.6**   | Two-phase yearly update via `applyToBoard`                                          |
-| **2.10–2.12** | Forest↔settlement conversion at 0; water never converts                             |
-| **2.15**      | Rates live in adjustable `SIMULATION_RATES`                                         |
-| Timing note   | SSDS mentioned a provisional 2-second step; this build uses **10 seconds** per year |
+| Requirement   | How this module meets it                                                             |
+| ------------- | ------------------------------------------------------------------------------------ |
+| **2.5–2.6**   | Two-phase yearly update via `applyToBoard`                                           |
+| **2.10–2.12** | Forest↔settlement conversion at 0; water never converts                              |
+| **2.15**      | Rates live in adjustable `SIMULATION_RATES`                                          |
+| Timing note   | SSDS mentioned a provisional 2-second step; this build uses **2.5 seconds** per year |
 
 ## Worldly metrics
 
@@ -90,9 +90,14 @@ yearly change. Neighbours are the six axial cells from `getNeighbors` only.
 ```
 next = clamp(C + cap(
   0.1 × C × (1 − C/100) × (0.8 + 0.4 × W/100) × Ft × Fw × Fa
-  − 0.15 × C × S,
+  − 0.18 × C × S,
   −8, 6))
 ```
+
+Settlement pressure on forests is `pressureRate = 0.18` (raised from 0.15, so
+each neighbouring town now wears a forest down about 20% harder than before;
+water's `useRate` is unchanged). A forest at 50 with one town at 50 and water at
+50 now loses 2.0 a year instead of 1.25.
 
 **Water** (here **C** is this water tile’s own condition; no air factor)
 

@@ -17,8 +17,11 @@ export interface BoardActions {
   /** Start, or resume after a pause: one year passes every interval. */
   play: () => void;
   pause: () => void;
-  /** Close the event popup: applies the pending event's effects to the board and resumes the clock. */
-  continueAfterEvent: () => void;
+  /**
+   * Close the event card at a decade: apply the event it showed and let the
+   * years run again.
+   */
+  continueEvent: () => void;
 }
 
 export interface SimulationState {

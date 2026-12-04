@@ -18,7 +18,7 @@ export const SIMULATION_RATES = {
     carryingCapacity: 100,
     waterSupportBase: 0.8,
     waterSupportScale: 0.4,
-    pressureRate: 0.15,
+    pressureRate: 0.18,
     deltaMin: -8,
     deltaMax: 6,
   },

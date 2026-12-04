@@ -20,7 +20,7 @@ it("explains the game when it starts", () => {
       screen.getByRole("heading", { name: heading, level: 3 }),
     ).toBeInTheDocument();
   }
-  expect(card).toHaveTextContent("Each year takes ten seconds");
+  expect(card).toHaveTextContent("Each year takes two and a half seconds");
 });
 
 it("closes for good with “Let's build!”", () => {
