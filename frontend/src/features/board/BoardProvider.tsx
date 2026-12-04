@@ -25,7 +25,7 @@ import {
   type SimulationState,
   SimulationStateContext,
 } from "./boardContext.ts";
-import { worldReducer } from "./boardState.ts";
+import { type BoardWorld, worldReducer } from "./boardState.ts";
 
 interface BoardProviderProps {
   children: ReactNode;
@@ -42,10 +42,13 @@ export function BoardProvider({
   timeStepInterval = DEFAULT_TIME_STEP_INTERVAL_MS,
   debugSpeed = 1,
 }: BoardProviderProps) {
-  const [board, dispatch] = useReducer(worldReducer, initialBoard, (start) =>
-    start
-      ? { ...start, year: 0, worldly: { ...DEFAULT_WORLDLY_STATE } }
-      : createDefaultWorld(),
+  const [board, dispatch] = useReducer(
+    worldReducer,
+    initialBoard,
+    (start): BoardWorld =>
+      start
+        ? { ...start, year: 0, worldly: { ...DEFAULT_WORLDLY_STATE } }
+        : createDefaultWorld(),
   );
   const [isRunning, setIsRunning] = useState(false);
 
@@ -131,9 +134,21 @@ export function BoardProvider({
         isRunningRef.current = false;
         setIsRunning(false);
       },
+      continueAfterEvent: () => {
+        dispatch({ type: "applyEvent" });
+        isRunningRef.current = true;
+        setIsRunning(true);
+      },
     }),
     [],
   );
+
+  // An event arrived with 10 year limit, stops the clock while its popup is open.
+  // Waits for `continueAfterEvent`.
+  const hasPendingEvent = board.pendingEvent !== undefined;
+  useEffect(() => {
+    if (hasPendingEvent) actions.pause();
+  }, [hasPendingEvent, actions]);
 
   const simulation = useMemo<SimulationState>(
     () => ({

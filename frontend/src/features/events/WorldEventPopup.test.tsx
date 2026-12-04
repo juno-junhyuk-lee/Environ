@@ -7,13 +7,15 @@ import {
 } from "../../world/index.ts";
 import { BoardProvider } from "../board/BoardProvider.tsx";
 import { useBoard, useBoardActions } from "../board/boardContext.ts";
-import { WorldEventBanner } from "./WorldEventBanner.tsx";
+import { WorldEventPopup } from "./WorldEventPopup.tsx";
 
 const YEAR_MS = 1000;
 const TARGET = "1,-2";
 const response = {
-  name: "Dry spell",
-  message: "A dry spell lowered water quality.",
+  kind: "dry_spell",
+  title: "The Lake Recedes",
+  game_effect: "A dry spell lowers one of your lakes.",
+  real_world: "Droughts leave towns and wildlife short of water.",
   effects: [{ tile_id: TARGET, delta: -2 }],
 };
 
@@ -77,7 +79,7 @@ function Probe() {
 function startPlaying() {
   render(
     <BoardProvider timeStepInterval={YEAR_MS} debugSpeed={0}>
-      <WorldEventBanner />
+      <WorldEventPopup />
       <Probe />
     </BoardProvider>,
   );
@@ -92,7 +94,11 @@ async function passYear() {
   });
 }
 
-it("requests one event ahead, applies it once, and shows the banner at year ten", async () => {
+function continueButton() {
+  return screen.getByRole("button", { name: "Continue" });
+}
+
+it("requests one event ahead and pauses at year ten with its popup", async () => {
   fetchEvent.mockResolvedValue(Response.json(response));
   startPlaying();
   expect(fetchEvent).not.toHaveBeenCalled();
@@ -102,19 +108,49 @@ it("requests one event ahead, applies it once, and shows the banner at year ten"
   const [path, options] = fetchEvent.mock.calls[0] ?? [];
   expect(path).toBe("/api/events");
   expect(options?.body).toContain('"year":9');
-  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
   await passYear();
   expect(screen.getByLabelText("Year")).toHaveTextContent("10");
+  const dialog = screen.getByRole("dialog", { name: response.title });
+  expect(dialog).toHaveTextContent(response.game_effect);
+  expect(dialog).toHaveTextContent(response.real_world);
+  // Effects wait for Continue, and the clock waits too.
+  expect(screen.getByLabelText("Target condition")).toHaveTextContent("50");
+  await passYear();
+  expect(screen.getByLabelText("Year")).toHaveTextContent("10");
+});
+
+it("applies the event once on Continue and resumes the clock", async () => {
+  fetchEvent.mockResolvedValue(Response.json(response));
+  startPlaying();
+  await passYear();
+  await passYear();
+
+  fireEvent.click(continueButton());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Target condition")).toHaveTextContent("48");
   expect(screen.getByLabelText("Other water condition")).toHaveTextContent(
     "50",
   );
-  expect(screen.getByRole("status")).toHaveTextContent(response.message);
 
   await passYear();
+  expect(screen.getByLabelText("Year")).toHaveTextContent("11");
   expect(screen.getByLabelText("Target condition")).toHaveTextContent("48");
-  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(fetchEvent).toHaveBeenCalledOnce();
+});
+
+it("resets to the original world after an event", async () => {
+  fetchEvent.mockResolvedValue(Response.json(response));
+  startPlaying();
+  await passYear();
+  await passYear();
+  fireEvent.click(continueButton());
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+  expect(screen.getByLabelText("Year")).toHaveTextContent("0");
+  expect(screen.getByLabelText("Target condition")).toHaveTextContent("50");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 it("advances past a late event and aborts the pending request", async () => {
@@ -134,7 +170,7 @@ it("advances past a late event and aborts the pending request", async () => {
   });
   expect(screen.getByLabelText("Year")).toHaveTextContent("10");
   expect(screen.getByLabelText("Target condition")).toHaveTextContent("50");
-  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 it("skips an event when its target was replaced during the current year", async () => {
@@ -147,7 +183,7 @@ it("skips an event when its target was replaced during the current year", async 
   expect(fetchEvent).toHaveBeenCalledOnce();
   expect(screen.getByLabelText("Year")).toHaveTextContent("10");
   expect(screen.getByLabelText("Target condition")).toHaveTextContent("50");
-  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 it("discards pending events when the world is reset", async () => {
@@ -158,5 +194,5 @@ it("discards pending events when the world is reset", async () => {
 
   expect(fetchEvent.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   expect(screen.getByLabelText("Year")).toHaveTextContent("0");
-  expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });

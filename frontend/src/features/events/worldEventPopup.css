@@ -1,0 +1,17 @@
+/* Side by side where there's room, like the intro card's rules. */
+.event-sections {
+  columns: 2 16rem;
+  column-gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-section {
+  margin-bottom: 0.9rem;
+  break-inside: avoid;
+}
+
+.event-section:last-child {
+  margin-bottom: 0;
+}

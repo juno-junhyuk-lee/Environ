@@ -2,9 +2,11 @@ import { getTile, type ElementName, type World } from "../../world/index.ts";
 
 export const EVENT_INTERVAL_YEARS = 10;
 
+// Event popup written in Gemini
 export interface WorldEventMessage {
-  name: string;
-  message: string;
+  title: string;
+  gameEffect: string;
+  realWorld: string;
 }
 
 interface TileEffect {
@@ -22,16 +24,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isText(value: unknown, max: number): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= max;
+}
+
 function parseEvent(data: unknown, world: World): ScheduledWorldEvent | null {
   if (!isRecord(data)) return null;
-  const { name, message, effects } = data;
+  const {
+    title,
+    game_effect: gameEffect,
+    real_world: realWorld,
+    effects,
+  } = data;
   if (
-    typeof name !== "string" ||
-    name.length === 0 ||
-    name.length > 60 ||
-    typeof message !== "string" ||
-    message.length === 0 ||
-    message.length > 160 ||
+    !isText(title, 60) ||
+    !isText(gameEffect, 200) ||
+    !isText(realWorld, 300) ||
     !Array.isArray(effects) ||
     effects.length === 0 ||
     effects.length > 2
@@ -57,7 +65,13 @@ function parseEvent(data: unknown, world: World): ScheduledWorldEvent | null {
     if (!tile) return null;
     targets.push({ tileId, element: tile.element, delta });
   }
-  return { name, message, year: world.year + 1, effects: targets };
+  return {
+    title,
+    gameEffect,
+    realWorld,
+    year: world.year + 1,
+    effects: targets,
+  };
 }
 
 export async function requestWorldEvent(
