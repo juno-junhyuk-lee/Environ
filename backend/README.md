@@ -39,9 +39,9 @@ means a quota or rate limit was reached; wait for it to reset or choose another
 eligible model. Connection errors and timeouts can be retried manually. Error
 messages omit provider response bodies and credentials.
 
-## Gemini First Call Test 
+## Gemini First Call Test (This is just a test run)
 
-After running the API smoke test and receiving the response: `Environ API connected`. You can test the first_call.py file by running this command:
+After running the API smoke test and receiving the response: `Environ API connected`. You can test the first_call.py file by running this command. **Note**: This is just for testing purposes to see if we can get a response from the Gemini model:
 
       ```bash 
       uv run --env-file .env python first_call.py 
@@ -92,8 +92,8 @@ this command with the path to that export and the `.env` from the smoke test:
 uv run --env-file .env python prompt.py ~/Downloads/environ-world.json
 ```
 
-Gemini chooses an event kind and up to two eligible tile IDs. The script
-validates the selection and outputs a name, message, and condition deltas as JSON.
+Gemini chooses an event kind and up to two eligible tile IDs, and writes a title, what the event does in the game (`game_effect`) and how it affects or matters in the real world (`real_world`). The script validates the selection and outputs that text and the condition deltas as JSON.
+
 The command leaves the saved world file untouched.
 
 ## Run events in the local game
@@ -105,7 +105,6 @@ uv sync
 uv run --env-file .env python -m app.event_server
 ```
 
-Start Vite separately from `frontend/` with `npm run dev`. Vite proxies event
-requests to `127.0.0.1:8000`. The game requests an event one year ahead of each
-10-year milestone and applies it at the milestone if Gemini responds in time.
+Start Vite separately from `frontend/` with `npm run dev`. Vite proxies event requests to `127.0.0.1:8000`. The game requests an event one year ahead of each 10-year milestone. If Gemini responds in time, the game pauses at the milestone and shows the event in a popup; **Continue** applies its effects and resumes.
+
 The game also runs with the event server offline.
