@@ -1,11 +1,7 @@
 import { getTile, type ElementName, type World } from "../../world/index.ts";
 
+/** An event card is drawn every this many years. */
 export const EVENT_INTERVAL_YEARS = 10;
-
-export interface WorldEventMessage {
-  name: string;
-  message: string;
-}
 
 interface TileEffect {
   tileId: string;
@@ -13,10 +9,31 @@ interface TileEffect {
   delta: number;
 }
 
-export interface ScheduledWorldEvent extends WorldEventMessage {
+export interface ScheduledWorldEvent {
+  name: string;
+  message: string;
+  /** The milestone year the event was drawn for. */
   year: number;
   effects: TileEffect[];
 }
+
+/**
+ * What came back from the event server:
+ * - `event`: Gemini chose an event.
+ * - `quiet`: the server was reached but gave no usable event (Gemini failed,
+ *   was too slow, or picked something the board can't take), so the decade is
+ *   a calm one.
+ * - `unavailable`: no event server to talk to (it isn't running), so the game
+ *   carries on without drawing a card at all.
+ */
+export type WorldEventResult =
+  | { status: "event"; event: ScheduledWorldEvent }
+  | { status: "quiet" }
+  | { status: "unavailable" };
+
+// The statuses `event_server.py` answers with when Gemini itself fails. Any
+// other failure (a proxy error, a missing route) means no server is there.
+const GEMINI_FAILED = new Set([502, 504]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -57,15 +74,16 @@ function parseEvent(data: unknown, world: World): ScheduledWorldEvent | null {
     if (!tile) return null;
     targets.push({ tileId, element: tile.element, delta });
   }
-  return { name, message, year: world.year + 1, effects: targets };
+  return { name, message, year: world.year, effects: targets };
 }
 
 export async function requestWorldEvent(
   world: World,
   signal: AbortSignal,
-): Promise<ScheduledWorldEvent | null> {
+): Promise<WorldEventResult> {
+  let response: Response;
   try {
-    const response = await fetch("/api/events", {
+    response = await fetch("/api/events", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -79,8 +97,20 @@ export async function requestWorldEvent(
       }),
       signal,
     });
-    return response.ok ? parseEvent(await response.json(), world) : null;
   } catch {
-    return null;
+    return { status: "unavailable" };
+  }
+
+  if (!response.ok) {
+    return {
+      status: GEMINI_FAILED.has(response.status) ? "quiet" : "unavailable",
+    };
+  }
+
+  try {
+    const event = parseEvent(await response.json(), world);
+    return event ? { status: "event", event } : { status: "quiet" };
+  } catch {
+    return { status: "quiet" };
   }
 }

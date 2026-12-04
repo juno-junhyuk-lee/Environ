@@ -13,11 +13,7 @@ import {
   DEFAULT_TIME_STEP_INTERVAL_MS,
   DEFAULT_WORLDLY_STATE,
 } from "../../world/index.ts";
-import {
-  EVENT_INTERVAL_YEARS,
-  requestWorldEvent,
-  type ScheduledWorldEvent,
-} from "../events/worldEvents.ts";
+import { settleWorldEvent } from "../events/eventTiming.ts";
 import {
   type BoardActions,
   BoardActionsContext,
@@ -25,7 +21,7 @@ import {
   type SimulationState,
   SimulationStateContext,
 } from "./boardContext.ts";
-import { worldReducer } from "./boardState.ts";
+import { type BoardWorld, worldReducer } from "./boardState.ts";
 
 interface BoardProviderProps {
   children: ReactNode;
@@ -42,10 +38,13 @@ export function BoardProvider({
   timeStepInterval = DEFAULT_TIME_STEP_INTERVAL_MS,
   debugSpeed = 1,
 }: BoardProviderProps) {
-  const [board, dispatch] = useReducer(worldReducer, initialBoard, (start) =>
-    start
-      ? { ...start, year: 0, worldly: { ...DEFAULT_WORLDLY_STATE } }
-      : createDefaultWorld(),
+  const [board, dispatch] = useReducer(
+    worldReducer,
+    initialBoard,
+    (start): BoardWorld =>
+      start
+        ? { ...start, year: 0, worldly: { ...DEFAULT_WORLDLY_STATE } }
+        : createDefaultWorld(),
   );
   const [isRunning, setIsRunning] = useState(false);
 
@@ -57,50 +56,60 @@ export function BoardProvider({
   // When the current year started, so animations can follow the clock
   // exactly instead of keeping their own time.
   const yearStartedAt = useRef(0);
-  const eventRequest = useRef<{
-    controller: AbortController;
-    event?: ScheduledWorldEvent;
-  } | null>(null);
+  // Every tenth year the clock stops and an event card is drawn (see
+  // EventCard). `eventActive` holds the clock still from the moment the year
+  // lands until the card is closed.
+  const eventActive = board.eventMoment !== undefined;
+  const waitingYear =
+    board.eventMoment?.phase === "waiting" ? board.eventMoment.year : null;
 
-  const prefetchEvent = useEffectEvent((signal: AbortSignal) =>
-    requestWorldEvent(board, signal),
+  const drawEvent = useEffectEvent((signal: AbortSignal) =>
+    settleWorldEvent(board, signal),
   );
 
+  // Ask for the event as the card goes down, and turn it over when the
+  // answer is in (never before the card's minimum wait, never after its cap).
   useEffect(() => {
-    if (!isRunning || (board.year + 1) % EVENT_INTERVAL_YEARS !== 0) return;
+    if (waitingYear === null) return;
 
     const controller = new AbortController();
-    const request: NonNullable<typeof eventRequest.current> = { controller };
-    eventRequest.current = request;
-    void prefetchEvent(controller.signal).then((event) => {
-      if (event && !controller.signal.aborted) request.event = event;
+    void drawEvent(controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      // Drops a request still in flight when the cap came first.
+      controller.abort();
+      dispatch(
+        result.status === "unavailable"
+          ? { type: "finishEvent" }
+          : {
+              type: "revealEvent",
+              ...(result.status === "event" && { event: result.event }),
+            },
+      );
     });
 
     return () => {
       controller.abort();
-      if (eventRequest.current === request) eventRequest.current = null;
     };
-  }, [isRunning, board.year]);
+  }, [waitingYear]);
 
   // The clock: one year per interval while running. Pausing clears it, so
-  // the year in progress restarts from zero on resume.
+  // the year in progress restarts from zero on resume. It also stops while
+  // an event card is up and starts afresh when the card is closed.
   useEffect(() => {
-    if (!isRunning) return;
+    if (!isRunning || eventActive) return;
     yearStartedAt.current = performance.now();
     const timer = window.setInterval(() => {
       yearStartedAt.current = performance.now();
-      const event = eventRequest.current?.event;
       dispatch({
         type: "advanceYear",
         roll: Math.random(),
         deltaScale: debugSpeed,
-        ...(event && { event }),
       });
     }, timeStepInterval);
     return () => {
       window.clearInterval(timer);
     };
-  }, [isRunning, timeStepInterval, debugSpeed]);
+  }, [isRunning, eventActive, timeStepInterval, debugSpeed]);
 
   // `dispatch` and the setter are stable, so no dependencies.
   const actions = useMemo<BoardActions>(
@@ -126,10 +135,11 @@ export function BoardProvider({
         setIsRunning(true);
       },
       pause: () => {
-        eventRequest.current?.controller.abort();
-        eventRequest.current = null;
         isRunningRef.current = false;
         setIsRunning(false);
+      },
+      continueEvent: () => {
+        dispatch({ type: "finishEvent" });
       },
     }),
     [],

@@ -208,6 +208,11 @@ interface Tile3DProps {
    */
   isConverting?: boolean;
   /**
+   * An event card just changed this tile: it hops once, then stays raised
+   * with the drop-target border until the next year passes.
+   */
+  isEventTarget?: boolean;
+  /**
    * Grey the tile out as its condition falls. Off for the palette's
    * previews, which show each element at its best.
    */
@@ -218,9 +223,10 @@ export function Tile3D({
   tile,
   isDropTarget = false,
   isConverting = false,
+  isEventTarget = false,
   showCondition = true,
 }: Tile3DProps) {
-  const highlighted = isDropTarget || isConverting;
+  const highlighted = isDropTarget || isConverting || isEventTarget;
   const {
     url,
     surfaceHeight,
@@ -238,8 +244,8 @@ export function Tile3D({
 
   return (
     <group name={`tile-${tile.id}`} position={axialToWorld(tile.q, tile.r)}>
-      <Pop raised={isDropTarget}>
-        <Hop active={isConverting}>
+      <Pop raised={isDropTarget || isEventTarget}>
+        <Hop active={isConverting || isEventTarget}>
           <primitive
             key={url}
             ref={modelRef}

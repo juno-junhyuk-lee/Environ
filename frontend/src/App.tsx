@@ -5,7 +5,7 @@ import { PlaybackControls } from "./features/board/PlaybackControls.tsx";
 import { YearIndicator } from "./features/board/YearIndicator.tsx";
 import { WorldControls } from "./features/board/WorldControls.tsx";
 import { ElementsPane } from "./features/elements/ElementsPane.tsx";
-import { WorldEventBanner } from "./features/events/WorldEventBanner.tsx";
+import { EventCard } from "./features/events/EventCard.tsx";
 import { TileInspector } from "./features/inspector/TileInspector.tsx";
 import { IntroCard } from "./features/intro/IntroCard.tsx";
 import { MetricsDashboard } from "./features/metrics/MetricsDashboard.tsx";
@@ -28,7 +28,6 @@ function App() {
             <div className="board-area">
               <Board3D />
               <YearIndicator />
-              <WorldEventBanner />
               <TileInspector />
             </div>
             <PlaybackControls />
@@ -45,6 +44,7 @@ function App() {
             </a>
           </p>
           <IntroCard />
+          <EventCard />
         </div>
       </ElementDragProvider>
     </BoardProvider>
