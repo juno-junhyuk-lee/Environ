@@ -13,13 +13,14 @@ import {
   setNewElement,
   stepWorld,
 } from "../../world/index.ts";
-import type {
-  ScheduledWorldEvent,
-  WorldEventMessage,
-} from "../events/worldEvents.ts";
+import type { ScheduledWorldEvent } from "../events/worldEvents.ts";
 
 export interface BoardWorld extends World {
-  lastEvent?: WorldEventMessage;
+  /**
+   * A Event arrives within 10 years and is shown to the player while
+   * the simulation waits. Its effects land only on `applyEvent`.
+   */
+  pendingEvent?: ScheduledWorldEvent;
 }
 
 export interface BoardAction {
@@ -31,6 +32,8 @@ export interface BoardAction {
 export type WorldAction =
   | BoardAction
   | { type: "resetWorld" }
+  /** Applies the pending event's effects and clear it. */
+  | { type: "applyEvent" }
   | { type: "loadWorld"; save: WorldSave }
   /**
    * One simulated year. `roll` is a random number in [0, 1) for the weather
@@ -74,40 +77,42 @@ export function worldReducer(
   if (action.type === "advanceYear") {
     const { roll, deltaScale = 1, event } = action;
     const year = world.year + 1;
-    const appliedEvent =
-      event?.year === year &&
-      event.effects.every(
-        ({ tileId, element }) => getTile(world, tileId)?.element === element,
-      )
-        ? event
-        : undefined;
-    const board = appliedEvent
-      ? {
-          ...world,
-          tiles: world.tiles.map((tile) => {
-            const effect = appliedEvent.effects.find(
-              ({ tileId }) => tileId === tile.id,
-            );
-            return effect
-              ? setConditionValue(tile, tile.conditionValue + effect.delta)
-              : tile;
-          }),
-        }
-      : world;
-    const next = stepWorld(board, world.worldly, () => roll, deltaScale);
-    return {
+    const next = stepWorld(world, world.worldly, () => roll, deltaScale);
+    const stepped: BoardWorld = {
       tiles: next.board.tiles,
       maxTiles: world.maxTiles,
       year,
       worldly: next.worldly,
-      ...(appliedEvent && {
-        lastEvent: { name: appliedEvent.name, message: appliedEvent.message },
+    };
+    return event?.year === year && targetsMatch(stepped, event)
+      ? { ...stepped, pendingEvent: event }
+      : stepped;
+  }
+  if (action.type === "applyEvent") {
+    const event = world.pendingEvent;
+    if (!event) return world;
+    return {
+      maxTiles: world.maxTiles,
+      year: world.year,
+      worldly: world.worldly,
+      tiles: world.tiles.map((tile) => {
+        const effect = event.effects.find(({ tileId }) => tileId === tile.id);
+        // Skip a target that changed element while the popup was open.
+        return effect?.element === tile.element
+          ? setConditionValue(tile, tile.conditionValue + effect.delta)
+          : tile;
       }),
     };
   }
 
   const board = boardReducer(world, action);
   return board === world ? world : { ...world, ...board };
+}
+
+function targetsMatch(world: World, event: ScheduledWorldEvent): boolean {
+  return event.effects.every(
+    ({ tileId, element }) => getTile(world, tileId)?.element === element,
+  );
 }
 
 /** Returns the same board when nothing changes, so React can skip re-rendering. */
