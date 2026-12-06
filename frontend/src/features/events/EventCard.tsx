@@ -366,7 +366,11 @@ function EventCardView({ moment }: { moment: EventMoment }) {
     }
   });
 
+  // Only trap keys once the dialog is on screen. During the short show delay
+  // (and if the event server is about to report unavailable) Tab must still
+  // move focus around the page as usual.
   useEffect(() => {
+    if (!visible) return;
     function listen(event: KeyboardEvent) {
       onKeyDown(event);
     }
@@ -374,7 +378,7 @@ function EventCardView({ moment }: { moment: EventMoment }) {
     return () => {
       document.removeEventListener("keydown", listen);
     };
-  }, []);
+  }, [visible]);
 
   function aim(event: PointerEvent<HTMLDivElement>) {
     const card = stage.current;

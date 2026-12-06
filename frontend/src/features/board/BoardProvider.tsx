@@ -147,18 +147,24 @@ export function BoardProvider({
 
   const simulation = useMemo<SimulationState>(
     () => ({
+      // Play state stays true while the event card is up so Continue can
+      // resume the years without the player pressing Play again. The year
+      // timer reads yearProgress, which freezes at 0 for the hold so the
+      // bar doesn't fill and pop as though the next year had arrived.
       isRunning,
       timeStepInterval,
-      yearProgress: () =>
-        Math.min(
+      yearProgress: () => {
+        if (eventActive) return 0;
+        return Math.min(
           1,
           Math.max(
             0,
             (performance.now() - yearStartedAt.current) / timeStepInterval,
           ),
-        ),
+        );
+      },
     }),
-    [isRunning, timeStepInterval],
+    [isRunning, eventActive, timeStepInterval],
   );
 
   return (

@@ -31,7 +31,9 @@ export interface SimulationState {
   /**
    * How far through the current year, 0 to 1, measured from the moment it
    * started (`performance.now()`). For animations that must stay in step
-   * with the clock; read it each frame rather than storing it.
+   * with the clock; read it each frame rather than storing it. Returns 0
+   * while an event card is holding the years still (play state may still
+   * be true so the clock can resume on Continue).
    */
   yearProgress: () => number;
 }

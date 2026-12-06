@@ -6,7 +6,11 @@ import {
   serializeWorld,
 } from "../../world/index.ts";
 import { BoardProvider } from "../board/BoardProvider.tsx";
-import { useBoard, useBoardActions } from "../board/boardContext.ts";
+import {
+  useBoard,
+  useBoardActions,
+  useSimulation,
+} from "../board/boardContext.ts";
 import { EventCard } from "./EventCard.tsx";
 
 const YEAR_MS = 1000;
@@ -38,12 +42,23 @@ afterEach(() => {
 function Probe() {
   const board = useBoard();
   const { loadWorld, play } = useBoardActions();
+  const { isRunning, yearProgress } = useSimulation();
   return (
     <>
       <span aria-label="Year">{board.year}</span>
       <span aria-label="Forest condition">
         {getTile(board, forest?.id ?? "")?.conditionValue}
       </span>
+      <span aria-label="Running">{isRunning ? "yes" : "no"}</span>
+      <button
+        type="button"
+        aria-label="Read progress"
+        onClick={(event) => {
+          event.currentTarget.textContent = yearProgress().toFixed(2);
+        }}
+      >
+        —
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -253,6 +268,32 @@ it("leaves the kind out when the server names one it doesn't know", async () => 
   expect(screen.getByText(response.real_world)).toBeInTheDocument();
 });
 
+it("leaves Tab alone until the dialog is visible", async () => {
+  fetchEvent.mockResolvedValue(Response.json(response));
+  startPlaying();
+  await pass(YEAR_MS);
+  await pass(YEAR_MS);
+  // Still inside the show delay: no dialog, so Tab must not be trapped.
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  const early = new KeyboardEvent("keydown", {
+    key: "Tab",
+    bubbles: true,
+    cancelable: true,
+  });
+  document.dispatchEvent(early);
+  expect(early.defaultPrevented).toBe(false);
+
+  await pass(300);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  const trapped = new KeyboardEvent("keydown", {
+    key: "Tab",
+    bubbles: true,
+    cancelable: true,
+  });
+  document.dispatchEvent(trapped);
+  expect(trapped.defaultPrevented).toBe(true);
+});
+
 it("keeps Tab on the card, between its text and Continue", async () => {
   fetchEvent.mockResolvedValue(Response.json(response));
   startPlaying();
@@ -268,6 +309,25 @@ it("keeps Tab on the card, between its text and Continue", async () => {
   expect(next).toHaveFocus();
   fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
   expect(details).toHaveFocus();
+});
+
+it("keeps play on during the event but freezes the year timer at empty", async () => {
+  fetchEvent.mockResolvedValue(Response.json(response));
+  startPlaying();
+  await reachTheMilestone();
+
+  const progress = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Read progress" }));
+    return screen.getByRole("button", { name: "Read progress" });
+  };
+
+  expect(screen.getByLabelText("Running")).toHaveTextContent("yes");
+  expect(progress()).toHaveTextContent("0.00");
+  // Wall clock moves on; the year itself must not.
+  await pass(4000);
+  expect(screen.getByLabelText("Year")).toHaveTextContent("10");
+  expect(screen.getByLabelText("Running")).toHaveTextContent("yes");
+  expect(progress()).toHaveTextContent("0.00");
 });
 
 it("shows a single changed tile as its own lettered row", async () => {
