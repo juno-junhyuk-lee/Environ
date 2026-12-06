@@ -40,7 +40,7 @@ function Sea() {
 }
 
 export function BoardScene() {
-  const { tiles, year } = useBoard();
+  const { tiles, year, eventHighlight } = useBoard();
   const { registerTileHitTest } = useElementDragActions();
   const dropTarget = useDropTarget();
   const converting = useConversions(tiles, year);
@@ -90,6 +90,7 @@ export function BoardScene() {
             tile={tile}
             isDropTarget={tile.id === dropTarget}
             isConverting={converting.has(tile.id)}
+            isEventTarget={eventHighlight?.includes(tile.id) ?? false}
           />
         ))}
       </group>

@@ -105,6 +105,14 @@ uv sync
 uv run --env-file .env python -m app.event_server
 ```
 
-Start Vite separately from `frontend/` with `npm run dev`. Vite proxies event requests to `127.0.0.1:8000`. The game requests an event one year ahead of each 10-year milestone. If Gemini responds in time, the game pauses at the milestone and shows the event in a popup; **Continue** applies its effects and resumes.
-
-The game also runs with the event server offline.
+Start Vite separately from `frontend/` with `npm run dev`. Vite proxies event
+requests to `127.0.0.1:8000`. At each 10-year milestone the clock stops and a
+face-down event card is dealt while the game asks for an event. The card stays
+face down for at least 5 seconds and at most 9, then flips to show the event
+Gemini wrote: its title, what it does on the island (`game_effect`), what it
+means in the real world (`real_world`) and exactly which tiles changed, from
+what value to what. Pressing **Continue** applies the changes (the tiles are
+highlighted on the board) and the years run again. If Gemini fails or takes
+longer than 9 seconds the card flips to a quiet decade and nothing changes.
+The game also runs with the event server offline, in which case no card is
+shown.

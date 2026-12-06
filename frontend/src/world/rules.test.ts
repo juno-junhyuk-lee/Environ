@@ -45,7 +45,7 @@ describe("forest rules", () => {
     expect(centreNext(evaluateForest, tile(0, 0, "forest", 50))).toBe(52);
   });
 
-  it("declines -1.25 with water 50 and one settlement at 50", () => {
+  it("declines -2.0 with water 50 and one settlement at 50", () => {
     expect(
       centreNext(
         evaluateForest,
@@ -53,7 +53,7 @@ describe("forest rules", () => {
         tile(1, 0, "fresh_water_body", 50),
         tile(-1, 0, "human_settlement", 50),
       ),
-    ).toBe(48.8);
+    ).toBe(48);
   });
 
   it("slows near capacity: isolated forest at 90 only gains +0.7", () => {
@@ -213,7 +213,7 @@ describe("conversions", () => {
     const centre = next.tiles.find((candidate) => candidate.id === "0,0");
     if (!centre) throw new Error("missing tile");
     expect(centre.element).toBe("forest");
-    expect(centre.conditionValue).toBe(29.4);
+    expect(centre.conditionValue).toBe(29);
   });
 
   it("converts a forest at 0.1 surrounded by hostile neighbours into a settlement at 30", () => {
@@ -275,8 +275,8 @@ describe("applyToBoard and time", () => {
     ).toHaveLength(5);
   });
 
-  it("uses a 10000 ms step and advances exactly one year per advanceStep", () => {
-    expect(DEFAULT_TIME_STEP_INTERVAL_MS).toBe(10000);
+  it("uses a 2500 ms step and advances exactly one year per advanceStep", () => {
+    expect(DEFAULT_TIME_STEP_INTERVAL_MS).toBe(2500);
 
     const simulation = createTimeSimulation({
       board: createDefaultWorld(),
@@ -319,7 +319,7 @@ describe("applyToBoard and time", () => {
     expect(applyToBoard(board)).toEqual({
       maxTiles: 19,
       tiles: [
-        tile(0, 0, "forest", 48.8),
+        tile(0, 0, "forest", 48),
         tile(1, 0, "human_settlement", 45),
         tile(-1, 0, "fresh_water_body", 54.5),
       ],

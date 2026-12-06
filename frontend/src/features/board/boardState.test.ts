@@ -5,13 +5,15 @@ import {
   createTimeSimulation,
   DEFAULT_WORLDLY_STATE,
   ELEMENTS,
+  type ElementName,
   getDefaultCondition,
   getTile,
   replaceTile,
   serializeWorld,
   setConditionValue,
 } from "../../world/index.ts";
-import { boardReducer, worldReducer } from "./boardState.ts";
+import type { ScheduledWorldEvent } from "../events/worldEvents.ts";
+import { boardReducer, worldReducer, type BoardWorld } from "./boardState.ts";
 
 const board = createBoardState();
 
@@ -160,5 +162,220 @@ describe("boardReducer", () => {
     });
 
     expect(next).toBe(board);
+  });
+});
+
+describe("event moments", () => {
+  function tileOf(world: BoardWorld, element: ElementName) {
+    const tile = world.tiles.find((candidate) => candidate.element === element);
+    if (tile === undefined) throw new Error(`no ${element} tile`);
+    return tile;
+  }
+
+  function atYear(year: number): BoardWorld {
+    return { ...createDefaultWorld(), year };
+  }
+
+  function eventFor(world: BoardWorld, delta: number): ScheduledWorldEvent {
+    const tile = tileOf(world, "forest");
+    return {
+      kind: "forest_recovery",
+      title: "New Trees Bloom",
+      gameEffect: "Young trees sprout in your forests.",
+      realWorld: "Growing forests pull carbon out of the air.",
+      year: world.year,
+      effects: [{ tileId: tile.id, element: "forest", delta }],
+    };
+  }
+
+  function waitingAtTen(): BoardWorld {
+    return worldReducer(atYear(9), { type: "advanceYear", roll: 0.5 });
+  }
+
+  it("stops at every tenth year and waits for the card", () => {
+    const world = waitingAtTen();
+    expect(world.year).toBe(10);
+    expect(world.eventMoment).toEqual({ phase: "waiting", year: 10 });
+    expect(
+      worldReducer(atYear(8), { type: "advanceYear", roll: 0.5 }).eventMoment,
+    ).toBeUndefined();
+    expect(
+      worldReducer(atYear(19), { type: "advanceYear", roll: 0.5 }).eventMoment,
+    ).toEqual({ phase: "waiting", year: 20 });
+  });
+
+  it("holds the year still while the card is up", () => {
+    const world = waitingAtTen();
+    expect(worldReducer(world, { type: "advanceYear", roll: 0.5 })).toBe(world);
+  });
+
+  it("works out exactly what each tile goes from and to when revealed", () => {
+    const waiting = waitingAtTen();
+    const tile = tileOf(waiting, "forest");
+    const revealed = worldReducer(waiting, {
+      type: "revealEvent",
+      event: eventFor(waiting, 3),
+    });
+
+    expect(revealed.eventMoment).toEqual({
+      phase: "revealed",
+      year: 10,
+      event: {
+        kind: "forest_recovery",
+        title: "New Trees Bloom",
+        gameEffect: "Young trees sprout in your forests.",
+        realWorld: "Growing forests pull carbon out of the air.",
+        changes: [
+          {
+            tileId: tile.id,
+            element: "forest",
+            q: tile.q,
+            r: tile.r,
+            before: tile.conditionValue,
+            after: tile.conditionValue + 3,
+          },
+        ],
+      },
+    });
+    // Nothing is applied until the card is closed.
+    expect(getTile(revealed, tile.id)?.conditionValue).toBe(
+      tile.conditionValue,
+    );
+  });
+
+  it("shows only the tiles that really change", () => {
+    const waiting = waitingAtTen();
+    const tile = tileOf(waiting, "forest");
+    const full = {
+      ...waiting,
+      tiles: replaceTile(waiting, setConditionValue(tile, 100)).tiles,
+    };
+    const revealed = worldReducer(full, {
+      type: "revealEvent",
+      event: eventFor(full, 3),
+    });
+    expect(revealed.eventMoment).toMatchObject({
+      phase: "revealed",
+      event: { changes: [] },
+    });
+  });
+
+  it("reveals a quiet decade when there is no event, or it no longer fits", () => {
+    const waiting = waitingAtTen();
+    expect(worldReducer(waiting, { type: "revealEvent" }).eventMoment).toEqual({
+      phase: "revealed",
+      year: 10,
+      event: null,
+    });
+
+    const wrongElement: ScheduledWorldEvent = {
+      ...eventFor(waiting, 3),
+      effects: [
+        {
+          tileId: tileOf(waiting, "forest").id,
+          element: "fresh_water_body",
+          delta: 3,
+        },
+      ],
+    };
+    expect(
+      worldReducer(waiting, { type: "revealEvent", event: wrongElement })
+        .eventMoment,
+    ).toEqual({ phase: "revealed", year: 10, event: null });
+  });
+
+  it("ignores a reveal when no card is waiting", () => {
+    const world = atYear(3);
+    expect(worldReducer(world, { type: "revealEvent" })).toBe(world);
+  });
+
+  it("applies the changes and marks the tiles when the card is closed", () => {
+    const waiting = waitingAtTen();
+    const tile = tileOf(waiting, "forest");
+    const revealed = worldReducer(waiting, {
+      type: "revealEvent",
+      event: eventFor(waiting, 3),
+    });
+    const finished = worldReducer(revealed, { type: "finishEvent" });
+
+    expect(finished.eventMoment).toBeUndefined();
+    expect(finished.eventHighlight).toEqual([tile.id]);
+    expect(getTile(finished, tile.id)?.conditionValue).toBe(
+      tile.conditionValue + 3,
+    );
+    expect(finished.year).toBe(10);
+    // The clock can run again.
+    expect(
+      worldReducer(finished, { type: "advanceYear", roll: 0.5 }).year,
+    ).toBe(11);
+  });
+
+  it("closing a quiet card changes nothing and highlights nothing", () => {
+    const revealed = worldReducer(waitingAtTen(), { type: "revealEvent" });
+    const finished = worldReducer(revealed, { type: "finishEvent" });
+    expect(finished.eventMoment).toBeUndefined();
+    expect(finished.eventHighlight).toBeUndefined();
+    expect(finished.tiles).toEqual(revealed.tiles);
+  });
+
+  it("skips a change when the board moved on under the card", () => {
+    const waiting = waitingAtTen();
+    const tile = tileOf(waiting, "forest");
+    const revealed = worldReducer(waiting, {
+      type: "revealEvent",
+      event: eventFor(waiting, 3),
+    });
+    const replaced = worldReducer(revealed, {
+      type: "placeElement",
+      tileId: tile.id,
+      element: "fresh_water_body",
+    });
+    const finished = worldReducer(replaced, { type: "finishEvent" });
+    expect(getTile(finished, tile.id)?.element).toBe("fresh_water_body");
+    expect(finished.eventHighlight).toBeUndefined();
+  });
+
+  it("remembers the tiles an event changed, newest first, through the next year", () => {
+    const waiting = waitingAtTen();
+    const tile = tileOf(waiting, "forest");
+    const revealed = worldReducer(waiting, {
+      type: "revealEvent",
+      event: eventFor(waiting, 3),
+    });
+    const finished = worldReducer(revealed, { type: "finishEvent" });
+    expect(finished.recentEventTargets).toEqual([tile.id]);
+
+    const nextYear = worldReducer(finished, { type: "advanceYear", roll: 0.5 });
+    expect(nextYear.recentEventTargets).toEqual([tile.id]);
+  });
+
+  it("does not remember a quiet decade's tiles, and starts fresh on reset", () => {
+    const quiet = worldReducer(
+      worldReducer(waitingAtTen(), { type: "revealEvent" }),
+      { type: "finishEvent" },
+    );
+    expect(quiet.recentEventTargets).toBeUndefined();
+    const waiting = waitingAtTen();
+    const finished = worldReducer(
+      worldReducer(waiting, {
+        type: "revealEvent",
+        event: eventFor(waiting, 3),
+      }),
+      { type: "finishEvent" },
+    );
+    expect(
+      worldReducer(finished, { type: "resetWorld" }).recentEventTargets,
+    ).toBeUndefined();
+  });
+
+  it("clears the moment on reset and on load", () => {
+    const waiting = waitingAtTen();
+    expect(
+      worldReducer(waiting, { type: "resetWorld" }).eventMoment,
+    ).toBeUndefined();
+    const save = serializeWorld(12, createDefaultWorld(), waiting.worldly);
+    expect(
+      worldReducer(waiting, { type: "loadWorld", save }).eventMoment,
+    ).toBeUndefined();
   });
 });
